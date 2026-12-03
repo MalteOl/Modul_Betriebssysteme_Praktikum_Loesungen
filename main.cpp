@@ -48,10 +48,10 @@ void jobHandling(vector<pid_t> history, vector<string> args)
                 cout << 'S' << endl;
             }
             else if(WIFCONTINUED(status)){
-                cout << 'T' << endl;
+                cout << 'R' << endl;
             }
             else if (WIFEXITED(status) || WIFSIGNALED(status)) {
-                cout << 'R' << endl;
+                cout << 'T' << endl;
             }
             else {
                 cout << "Status nicht gefunden: " << status;
