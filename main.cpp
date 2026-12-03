@@ -11,27 +11,22 @@
 using namespace std;
 
 void handle_SIGCONT(string pid) {
-    // Continue (fortsetzen, wenn angehalten)
     if (stoi(pid) > 0) {
         kill(stoi(pid), SIGCONT);
-
-        // Kind anhalten
     }
 }
 
 void handle_SIGTERM(string pid) {
-    // Beendigungssignal (termination signal)
     if (stoi(pid) > 0) {
-        kill(stoi(pid), SIGTERM);             // Kind anhalten
+        kill(stoi(pid), SIGTERM);
     }
 }
 
-void handle_SIGTSTP(string pid)
+void handle_SIGSTOP(string pid)
 {
     if (stoi(pid) > 0) {
-        kill(stoi(pid), SIGSTOP);             // Kind anhalten
+        kill(stoi(pid), SIGSTOP);
     }
-    // sonst: nichts tun, Shell selbst soll nicht stoppen
 }
 
 void handle_SIGCHLD(int signum)
@@ -41,24 +36,43 @@ void handle_SIGCHLD(int signum)
 }
 
 
+void jobHandling(vector<pid_t> history, vector<string> args)
+{
+    int status;
+    if (args.size() == 1) {
+
+        for (size_t i = 0; i < history.size(); ++i) {
+            cout << "PID: " << history.at(i) << " ";
+            waitpid(history.at(i), &status, WNOHANG|WUNTRACED|WCONTINUED);
+            if(WIFSTOPPED(status)) {
+                cout << 'S' << endl;
+            }
+            else if(WIFCONTINUED(status)){
+                cout << 'T' << endl;
+            }
+            else if (WIFEXITED(status) || WIFSIGNALED(status)) {
+                cout << 'R' << endl;
+            }
+            else {
+                cout << "Status nicht gefunden: " << status;
+            }
+        }
+    }
+}
+
 int main()
 {
-
     vector<pid_t> history; // Liste aller PIDs
     vector<char> state;
     string line;
 
-
     signal(SIGCHLD,handle_SIGCHLD);
 
-
     while (true) {
-        cout << "p2> ";
+        cout << "$ ";
         if (!getline(cin, line)) {
             break;
         }
-
-        // Zusatz 1.3
 
         pid_t finished;
 
@@ -85,7 +99,11 @@ int main()
             continue;
         }
 
-        if (args.size() == 1 && args[0] == "exit") {
+        if (args.at(0) == "jobs") {
+            jobHandling(history, args);
+        }
+
+        else if (args.size() == 1 && args[0] == "exit") {
             // gucken, ob es noch einen laufenden Prozess gibt
             bool running = false;
             for (int i = 0; i < state.size(); ++i) {
@@ -101,41 +119,19 @@ int main()
             break;
         }
 
-        int status = 0;
-        pid_t changed = waitpid(-1, &status, WNOHANG|WUNTRACED|WCONTINUED);
 
-        if (args.size() == 1 && args[0] == "jobs") {
-            // // Status aller PIDs live abfragen
-            for (size_t i = 0; i < history.size(); ++i) {
-                cout << history[i] << ' ' << state[i] << '\n';
-
-                if(WIFSTOPPED(status)) { // else if(pid > 0)
-                    state[i]='S';
-                }
-                else if(WIFCONTINUED(status)){
-                    state[i]='R';
-                }
-
-                else if (WIFEXITED(status) || WIFSIGNALED(status))
-                    state[i]='T';
-            }
-            continue;
-        }
-
-        if (args.size() == 1 && args[0] == "history-proc") {
+        else if (args.size() == 1 && args[0] == "history-proc") {
             for (pid_t savedPid : history) {
                 cout << savedPid << '\n';
             }
             continue;
         }
-        if(args.at(0) == "stop" || args.at(0) == "term" || args.at(0) == "cont") {
+        else if(args.at(0) == "stop" || args.at(0) == "term" || args.at(0) == "cont") {
             if (args.size() == 2) {
                 if (args.at(0) == "stop") {
-                    handle_SIGTSTP(args.at(1));
+                    handle_SIGSTOP(args.at(1));
                     continue;
-                } /*else {
-                    break;
-                }*/
+                }
 
                 else if (args.at(0) =="cont") {
                     handle_SIGCONT(args.at(1));
@@ -148,64 +144,66 @@ int main()
                 }
             } else {
                 cout<<"PID missing"<<endl;
-
             }
             continue;
         }
 
+        else {
+            // Zusatz 1.1 & 1.2
+            int status;
+            pid_t changed = waitpid(-1, &status, WNOHANG|WUNTRACED|WCONTINUED);
 
-        // Zusatz 1.1 & 1.2
+            bool background = args.back() == "&";
 
-        bool background = args.back() == "&";
+            if (background) {
+                args.pop_back();
 
-        if (background) {
-            args.pop_back();
 
-            if (args.empty()) {
-                cerr << "Vor & fehlt ein Programmname.\n";
+                if (args.empty()) {
+                    cerr << "Vor & fehlt ein Programmname.\n";
+                    continue;
+                }
+            }
+            //ende
+
+            // Warum char*?
+            vector<char*> argv;
+            for (string& arg : args) {
+                argv.push_back(arg.data());
+            }
+            argv.push_back(nullptr);
+
+            // befehl bekannnt/selbst implementiert?
+            pid_t pid = fork();
+            if (pid == -1) {
+                perror("fork");
                 continue;
             }
-        }
-        //ende
+            else if(args[0] != "jobs") {
+                history.push_back(pid);
 
-        // Warum char*?
-        vector<char*> argv;
-        for (string& arg : args) {
-            argv.push_back(arg.data());
-        }
-        argv.push_back(nullptr);
+            }
 
+            if (pid == 0) {
+                execvp(argv[0], argv.data());
+                perror(argv[0]);
+                _exit(127); // Wird das Kindprozess sofort beendet, was würde passieren, wenn das exit nicht da ist? zweite Shell starten
+            }
 
-        pid_t pid = fork();
-        if (pid == -1) {
-            perror("fork");
-            continue;
-        }
-
-        if (pid == 0) {
-            execvp(argv[0], argv.data());
-            perror(argv[0]);
-            _exit(127); // Wird das Kindprozess sofort beendet, was würde passieren, wenn das exit nicht da ist? zweite Shell starten
-        }
-
-        cout << "PID: " << pid << endl;
-        history.push_back(pid);
-        state.push_back('R');
-
-        //Präsenztermin Hintergrundprozess
-        if(background) {
-            continue;
-        }
+            if(background) {
+                continue;
+            }
 
 
-        pid_t result;
-        do {
-            result = waitpid(pid, nullptr, 0);
-        } while (result == -1 && errno == EINTR);
+            pid_t result;
+            do {
+                result = waitpid(pid, nullptr, 0);
+            } while (result == -1 && errno == EINTR);
 
-        if (result == -1) {
-            perror("waitpid");
-            continue;
+            if (result == -1) {
+                perror("waitpid");
+                continue;
+            }
         }
     }
 
