@@ -4,7 +4,8 @@ Erstellen einer eigenen Shell.
 PIDs und zugehörige Status Running, Stopped, Terminated  
 fork Erstellen von Kindprozessen  
 waitpid mit pid, status 
-mit  
+Mit & wird Hintergrundprozess erstellt  
+Mit  
 
 ```bash
 sleep 1000 &
