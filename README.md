@@ -3,7 +3,7 @@
 Erstellen einer eigenen Shell.
 PIDs und zugehörige Status Running, Stopped, Terminated  
 fork Erstellen von Kindprozessen  
-waitpid mit pid, status 
+waitpid mit pid, status  
 Mit & wird Hintergrundprozess erstellt  
 Mit  
 
