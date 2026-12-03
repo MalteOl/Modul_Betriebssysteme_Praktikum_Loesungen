@@ -4,4 +4,13 @@ Erstellen einer eigenen Shell.
 PIDs und zugehörige Status Running, Stopped, Terminated  
 fork Erstellen von Kindprozessen  
 waitpid mit pid, status 
-mit sleep 1000 &` und `ps ax` lassen sich Sleep Prozesse und PID rausfinden
+mit  
+
+```bash
+sleep 1000 &
+jobs
+ps -a
+cont [pid]
+stop [pid]
+```
+lassen sich Sleep Prozesse und PID rausfinden und Prozesse stoppen und continuen
